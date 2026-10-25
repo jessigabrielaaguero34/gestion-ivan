@@ -1,0 +1,30 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Abrir bolsas</title><link rel="manifest" href="manifest-emp.json"><meta name="theme-color" content="#0a3651"><link rel="icon" href="icon-192.png">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script><script src="firebase-config.js"></script>
+<style>[hidden]{display:none!important}body{margin:0;font:16px system-ui,sans-serif;background:#f1f5f9;color:#1e293b}header{background:#0a3651;color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}main{padding:12px;max-width:560px;margin:auto}input,button{font:inherit;padding:14px;border-radius:10px;border:1px solid #cbd5e1;width:100%;box-sizing:border-box;margin:6px 0}button{background:#0a3651;color:#fff;border:0;font-weight:700}.it{background:#fff;border-radius:12px;padding:14px;margin:8px 0;display:flex;justify-content:space-between;gap:8px}.it small{display:block;color:#64748b}.sh{position:fixed;left:0;right:0;bottom:0;background:#fff;padding:18px;border-radius:18px 18px 0 0;box-shadow:0 -4px 20px #0004}.qr{display:flex;align-items:center;gap:10px}.qr button{width:64px}.qr b{flex:1;text-align:center;font-size:32px}.g{background:#e2e8f0;color:#1e293b}#lg{max-width:320px;margin:20vh auto;padding:16px}</style></head><body>
+<div id="lg"><form id="lf"><h2>Abrir bolsas</h2><input id="lu" placeholder="Usuario" autocapitalize="none" required><input id="lp" type="password" inputmode="numeric" placeholder="PIN" required><button>Entrar</button><small id="lm" style="color:#b91c1c"></small></form></div>
+<div id="app" hidden><header><b>Hola, <span id="who"></span></b><a href="#" id="out" style="color:#fff">Salir</a></header><main><input id="q" placeholder="Buscar producto..." oninput="draw()"><div id="list"></div></main>
+<div class="sh" id="sh" hidden><b id="sn"></b><p id="si" style="margin:4px 0;color:#64748b"></p><div class="qr"><button class="g" onclick="chg(-1)">−</button><b id="qn">1</b><button class="g" onclick="chg(1)">+</button></div><button id="ok" onclick="go()">Confirmar apertura</button><button class="g" onclick="$('sh').hidden=true">Cancelar</button></div></div>
+<script>
+firebase.initializeApp(firebaseConfig);const auth=firebase.auth(),db=firebase.firestore();
+const $=i=>document.getElementById(i),r2=v=>Math.round((v+Number.EPSILON)*100)/100,esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let me,B=[],SU=[],cfg={},sel=null,q=1,on=false;
+$('lf').onsubmit=e=>{e.preventDefault();$('lm').textContent='';auth.signInWithEmailAndPassword($('lu').value.trim().toLowerCase()+'@forraje.app',$('lp').value).catch(()=>$('lm').textContent='Usuario o PIN incorrecto')};
+$('out').onclick=e=>{e.preventDefault();auth.signOut()};
+auth.onAuthStateChanged(async u=>{if(!u){$('lg').hidden=false;$('app').hidden=true;return}
+ const d=await db.collection('users').doc(u.uid).get().catch(()=>null);
+ if(!d||!d.exists||d.data().active===false||d.data().role!=='employee'){$('lm').textContent='Cuenta sin permiso';auth.signOut();return}
+ me={uid:u.uid,name:d.data().name||'Empleado'};$('who').textContent=me.name;$('lg').hidden=true;$('app').hidden=false;if(!on){on=true;start()}});
+function start(){db.collection('products').where('type','==','bulto').onSnapshot(s=>{B=s.docs.map(d=>d.data());draw()});db.collection('products').where('type','==','suelto').onSnapshot(s=>{SU=s.docs.map(d=>d.data());draw()});db.doc('meta/config').get().then(d=>cfg=d.data()||{})}
+function draw(){const t=$('q').value.toLowerCase();$('list').innerHTML=B.filter(b=>b.bultoUnits>0&&SU.some(s=>s.parent===b.id)&&b.name.toLowerCase().includes(t)).sort((a,b)=>a.name.localeCompare(b.name)).map(b=>`<div class="it" onclick="pick('${b.id}')"><div><b>${esc(b.name)}</b><small>${b.bultoUnits} por bolsa</small></div><div style="text-align:right"><b>${b.stock}</b><small>en stock</small></div></div>`).join('')||'<p>No hay bolsas disponibles para abrir.</p>'}
+function pick(id){sel=B.find(x=>x.id===id);q=1;$('qn').textContent=1;$('sn').textContent=sel.name;info();$('sh').hidden=false}
+function info(){$('si').textContent='Stock: '+sel.stock+' · Se agregan '+r2(q*sel.bultoUnits)+' sueltos'}
+function chg(n){q=Math.max(1,q+n);$('qn').textContent=q;info()}
+async function go(){const b=sel,s=SU.find(x=>x.parent===b.id);$('ok').disabled=true;
+ try{let units;await db.runTransaction(async tx=>{const br=db.collection('products').doc(b.id),sr=db.collection('products').doc(s.id),[bs,ss]=await Promise.all([tx.get(br),tx.get(sr)]),bd=bs.data();
+  if(bd.stock<q)throw new Error('Solo quedan '+bd.stock+' en stock');units=r2(q*bd.bultoUnits);
+  tx.update(br,{stock:r2(bd.stock-q)});tx.update(sr,{stock:r2(ss.data().stock+units)});
+  tx.set(db.collection('openings').doc(),{uid:me.uid,emp:me.name,pid:b.id,sid:s.id,name:b.name,q,units,ts:firebase.firestore.FieldValue.serverTimestamp(),undone:false})});
+  if(cfg.ntfy)fetch('https://ntfy.sh/'+cfg.ntfy,{method:'POST',headers:{Title:'Bolsa abierta',Tags:'package'},body:me.name+' abrió '+q+' x '+b.name+' (+'+units+' sueltos)'}).catch(()=>{});
+  $('sh').hidden=true;alert('Apertura registrada ✔')}catch(e){alert(e.message)}finally{$('ok').disabled=false}}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>

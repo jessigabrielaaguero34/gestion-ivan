@@ -1,0 +1,341 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FORRAJERÍA IVÁN</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;background:#f1f5f9;color:#1e293b}
+header{background:#0a3651;color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+header .r{display:flex;gap:6px;flex-wrap:wrap}
+nav{background:#fff;border-bottom:1px solid #e2e8f0;display:flex;overflow-x:auto}
+nav button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:12px 14px;color:#64748b;white-space:nowrap}
+nav button.on{color:#0369a1;border-color:#0369a1}
+main{max-width:1200px;margin:auto;padding:14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:14px}
+.card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px}
+.kpis small{color:#64748b;text-transform:uppercase;font-size:11px}.kpis b{display:block;font-size:20px;margin-top:4px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+input,select{padding:8px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;max-width:100%}
+button,.btn{padding:8px 12px;border:0;border-radius:8px;background:#0369a1;color:#fff;font:inherit;font-weight:600;cursor:pointer;display:inline-block}
+button:disabled{opacity:.4;cursor:not-allowed}
+.g{background:#059669}.d{background:#e11d48}.s{background:#475569}.a{background:#d97706}
+.tw{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{padding:8px;text-align:left;border-bottom:1px solid #f1f5f9;white-space:nowrap}th{background:#f8fafc;font-size:11px;text-transform:uppercase;color:#64748b}
+.n{text-align:right}.z{color:#e11d48;font-weight:700}small{color:#64748b}
+dialog{border:0;border-radius:12px;padding:0;width:min(560px,95vw)}dialog::backdrop{background:#0f172acc}
+dialog form{padding:16px;display:grid;gap:10px}dialog label{display:grid;gap:3px;font-size:12px;font-weight:600}
+.row label{display:grid;gap:3px;font-size:12px;font-weight:600}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+#toast{position:fixed;bottom:16px;right:16px;background:#1e293b;color:#fff;padding:10px 14px;border-radius:10px;opacity:0;transition:.3s;pointer-events:none;z-index:99;max-width:85vw}#toast.on{opacity:1}
+.two{display:grid;grid-template-columns:2fr 1fr;gap:12px}@media(max-width:800px){.two{grid-template-columns:1fr}}
+.li{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px;border-bottom:1px solid #f1f5f9}
+.hid{display:none!important}
+</style>
+<script async src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0a3651"><link rel="icon" href="icon-192.png">
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script><script src="firebase-config.js"></script>
+</head><body>
+<div id="lg" style="position:fixed;inset:0;background:#0a3651;z-index:99;display:flex;align-items:center;justify-content:center"><form onsubmit="return adminLogin(event)" style="background:#fff;padding:24px;border-radius:14px;width:280px;display:grid;gap:10px"><b>Gestor Forrajería</b><input id="le" type="email" placeholder="Email" required><input id="lp" type="password" placeholder="Contraseña" required><button>Entrar</button><small id="lgm" style="color:#b91c1c"></small></form></div><header><b>FORRAJERÍA IVÁN</b></header>
+<nav id="tabs"></nav>
+<main>
+<section id="s-inv">
+<div id="cb" class="card hid" style="margin-bottom:12px;background:#ecfdf5;display:flex;justify-content:space-between;align-items:center;gap:8px"></div>
+<div class="bar"><input id="q" placeholder="Buscar producto o código" oninput="page=1;inv()" style="flex:1;min-width:160px"><select id="fs" onchange="page=1;inv()"></select><select id="fc" onchange="page=1;inv()"></select><button onclick="openProd()">+ Producto</button><label class="btn g">Importar lista<input type="file" accept=".csv,.xlsx,.xls,.txt" hidden onchange="importFile(event)"></label><button class="s" onclick="template()">Plantilla CSV</button><button class="a" onclick="priceListPdf()">📄 Lista de precios PDF</button><label style="display:flex;gap:4px;align-items:center;font-size:12px"><input type="checkbox" id="pl_zero"> incluir sin stock</label></div>
+<div class="card tw"><table><thead id="th"></thead><tbody id="tb"></tbody></table>
+<div class="bar" style="padding:10px;margin:0;justify-content:space-between"><span id="pinfo"></span><span id="ppg"></span></div></div>
+</section>
+
+<section id="s-ven" class="two hid">
+<div class="card"><input id="qs" oninput="srch()" placeholder="Producto o código a vender" style="width:100%"><div id="sr"></div></div>
+<div class="card"><b>Detalle de la venta</b><div id="ct"></div><p>Ganancia estimada: <b id="cp"></b></p><p style="font-size:18px">Total: <b id="cto"></b></p>
+<button class="g" id="bp" onclick="sell()" style="width:100%">Confirmar y descontar stock</button><p><button class="s" onclick="cart=[];cartR()">Vaciar</button></p></div>
+</section>
+
+<section id="s-rep" class="hid"><div class="bar" id="rf"></div><div class="kpis" id="rk"></div>
+<div class="card tw"><table><thead><tr><th>Fecha</th><th>Producto</th><th class="n">Cant.</th><th class="n">Precio</th><th class="n">Costo u.</th><th class="n">Ganancia</th></tr></thead><tbody id="rt"></tbody></table></div></section>
+
+<section id="s-fac" class="hid">
+<div class="card" style="margin-bottom:12px"><form onsubmit="saveFac(event)" style="display:grid;gap:10px"><b>Registrar factura o compra</b>
+<div class="row"><label>Fecha<input type="date" id="g_d"></label><label>Proveedor<input id="g_sup" list="ls" required></label><label>N° de factura<input id="g_nro"></label><label>Monto $<input id="g_amt" type="number" step="any" min="0" required></label></div>
+<div class="row"><label>Condición<select id="g_st" onchange="tglF()"><option value="debt">Adeudada (a pagar)</option><option value="paid">Pagada de contado</option></select></label><label id="lm" class="hid">Medio de pago<select id="g_met"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select></label><label id="lv">Vence<input type="date" id="g_due"></label><label>Nota<input id="g_note"></label></div>
+<div><button class="g">Registrar</button></div></form></div>
+<div class="kpis" id="fk"></div><div class="bar" id="ff"></div>
+<div class="card tw"><table><thead><tr><th>Fecha</th><th>Proveedor</th><th>N°</th><th class="n">Monto</th><th>Estado</th><th></th></tr></thead><tbody id="ft"></tbody></table></div></section>
+
+<section id="s-fal" class="hid"><div class="bar"><button class="g" onclick="faltTxt('wa')">WhatsApp</button><button class="s" onclick="faltTxt('copy')">Copiar texto</button><button onclick="faltCsv()">Exportar CSV</button><button class="a" onclick="faltPdf()">📄 PDF por proveedor</button></div><div id="fl"></div></section>
+<footer style="margin-top:24px"><div class="kpis" id="kpis"></div><div class="bar"><button id="undo" class="a" onclick="undo()" disabled>↩ Deshacer</button><button class="s" onclick="exportBackup()">⬇ Respaldo</button><label class="btn s">⬆ Restaurar<input type="file" accept=".json" hidden onchange="importBackup(event)"></label></div></footer>
+</main>
+
+<section id="s-ape" class="hid"><div class="card"><b>Aperturas de bolsas</b><p id="apeInfo" style="font-size:13px"></p><div class="bar"><button class="a" onclick="newEmp()">+ Nuevo empleado</button></div><table><thead><tr><th>Fecha</th><th>Empleado</th><th>Producto</th><th>Bolsas</th><th>Suelto</th><th></th></tr></thead><tbody id="ape"></tbody></table></div></section>
+<dialog id="dp"><form onsubmit="saveProd(event)"><b>Producto</b><input type="hidden" id="f_id">
+<div class="row"><label>Código<input id="f_code"></label><label>Tipo<select id="f_type" onchange="tglB()"><option value="unit">Unidad</option><option value="bulto">Bulto cerrado</option><option value="suelto">Suelto / Kg</option></select></label></div>
+<label>Nombre *<input id="f_name" required></label>
+<div class="row"><label>Proveedor<input id="f_sup" list="ls"></label><label>Categoría<input id="f_cat"></label></div><datalist id="ls"></datalist>
+<div class="row"><label>Costo $<input id="f_cost" type="number" step="any" min="0" required oninput="fromM()"></label><label>IVA<select id="f_iva" onchange="fromM()"><option value="0">0%</option><option value="10.5">10,5%</option><option value="21">21%</option></select></label><label>Recargo s/costo %<input id="f_mar" type="number" step="any" oninput="fromM()"></label></div>
+<div class="row"><label>Descuento por compra %<input id="f_dis" type="number" step="any" min="0" max="100" value="0" oninput="fromM()"></label><label>Ing. Brutos<select id="f_ib" onchange="fromM()"><option value="0">0% (sin percepción)</option><option value="3.5">3,5%</option><option value="7">7%</option></select></label></div>
+<small id="f_real"></small>
+<label>Precio venta $ (si lo cambiás, se recalcula el recargo)<input id="f_pri" type="number" step="any" min="0" required oninput="fromP()"></label>
+<div class="row"><label>Stock<input id="f_stk" type="number" step="any" required></label><label id="lb" class="hid">Unidades por bulto<input id="f_bu" type="number" step="any" min="0"></label></div>
+<div class="bar"><button type="button" class="s" onclick="$('dp').close()">Cancelar</button><button>Guardar</button></div></form></dialog>
+
+<dialog id="du"><form onsubmit="doUnp(event)"><b>Abrir bulto para venta suelta</b><input type="hidden" id="u_id"><p id="u_info"></p>
+<label>Destino de las unidades<select id="u_to" onchange="uSel()"></select></label>
+<label>Precio de venta por unidad suelta $<input id="u_pr" type="number" min="0" step="any" required></label>
+<label>Bultos a abrir<input id="u_qty" type="number" min="0" step="any" value="1" required></label>
+<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="u_upd" checked> Al sumar a uno existente: actualizar su costo (costo del bulto ÷ unidades)</label>
+<div class="bar"><button type="button" class="s" onclick="$('du').close()">Cancelar</button><button>Abrir</button></div></form></dialog>
+<dialog id="dy"><form onsubmit="doPay(event)"><b>Registrar pago de factura</b><input type="hidden" id="y_id"><label>Medio de pago<select id="y_met"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select></label><label>Fecha de pago<input type="date" id="y_d"></label><div class="bar"><button type="button" class="s" onclick="$('dy').close()">Cancelar</button><button class="g">Confirmar pago</button></div></form></dialog>
+<div id="toast"></div>
+
+<script>
+const K='gestor_forrajeria_v2',TL={unit:'Unidad',bulto:'Bulto',suelto:'Suelto'};
+let P=[],S=[],F=[],cart=[],sort='name',dir=1,fv='debt',page=1,rep='week',hist=[],tt;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=v=>new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS'}).format(v||0);
+const r2=v=>Math.round((v+Number.EPSILON)*100)/100;
+const cIva=p=>p.cost*(1-(p.disc||0)/100)*(1+p.iva/100)*(1+(p.iibb||0)/100); /* costo real: descuento -> IVA -> Ing. Brutos */
+const priceOf=(c,i,m,d,b)=>r2(c*(1-(d||0)/100)*(1+i/100)*(1+(b||0)/100)*(1+m/100));
+function num(v){if(typeof v==='number')return isFinite(v)?v:0;let s=String(v??'').replace(/[$\s]/g,'');if(!s)return 0;
+ if(s.includes(',')&&s.includes('.'))s=s.replace(/\./g,'').replace(',','.');
+ else if(s.includes(','))s=s.replace(',','.');
+ else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');
+ const n=parseFloat(s);return isNaN(n)?0:n}
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3500)}
+function save(){try{localStorage.setItem(K,JSON.stringify({P,S,F}))}catch(e){toast('No se pudo guardar. Descargá un respaldo.')}cloudSave()}
+function seed(){P=[
+{id:'s1',code:'779001',name:'Balanceado Perro Adulto 20kg (Bolsa)',type:'bulto',supplier:'NutriPet S.A.',category:'Alimentos',cost:12000,iva:0,margin:40,price:16800,stock:15,bultoUnits:20},
+{id:'s2',code:'779001-S',name:'Balanceado Perro Adulto (Suelto / Kg)',type:'suelto',supplier:'NutriPet S.A.',category:'Alimentos',cost:600,iva:0,margin:50,price:900,stock:45,bultoUnits:0},
+{id:'s3',code:'779002',name:'Semillas de Girasol 10kg',type:'bulto',supplier:'Granos del Valle',category:'Semillas',cost:8500,iva:0,margin:35,price:11475,stock:0,bultoUnits:10},
+{id:'s4',code:'779003',name:'Maíz Partido Premium (Kg)',type:'suelto',supplier:'Granos del Valle',category:'Semillas',cost:350,iva:0,margin:40,price:490,stock:120,bultoUnits:0},
+{id:'s5',code:'779004',name:'Comedero Plástico Reforzado N2',type:'unit',supplier:'Plásticos Sur',category:'Accesorios',cost:1200,iva:21,margin:45,price:2105.4,stock:2,bultoUnits:0}];S=[];F=[]}
+function load(){try{const d=JSON.parse(localStorage.getItem(K));if(d&&Array.isArray(d.P)){P=d.P;S=d.S||[];F=d.F||[];return}}catch(e){}seed()}
+function snap(){hist.push(JSON.stringify({P,S,F}));if(hist.length>20)hist.shift();$('undo').disabled=false}
+function undo(){if(!hist.length)return;const d=JSON.parse(hist.pop());P=d.P;S=d.S;F=d.F||[];cart=[];$('undo').disabled=!hist.length;save();render();toast('Acción deshecha')}
+
+/* PESTAÑAS */
+const T=[['inv','Inventario y Precios'],['ven','Registrar Ventas'],['fac','Facturas y Compras'],['fal','Stock 0 y Pedidos'],['rep','Reporte de Ganancias'],['ape','Aperturas']];
+function tab(k){T.forEach(([x])=>{$('s-'+x).classList.toggle('hid',x!==k);$('t-'+x).classList.toggle('on',x===k)})}
+
+/* KPIs */
+function since(k){const n=new Date(),d=new Date(n.getFullYear(),n.getMonth(),n.getDate());
+ if(k==='week')d.setDate(d.getDate()-((d.getDay()+6)%7));if(k==='month')d.setDate(1);if(k==='all')return new Date(0);return d}
+const rng=k=>S.filter(s=>new Date(s.d)>=since(k));
+const sum=a=>{const r=a.reduce((t,s)=>t+s.p*s.q,0),c=a.reduce((t,s)=>t+s.c*s.q,0);return{r,c,g:r-c}};
+function kpi(){const inv=P.reduce((t,p)=>t+Math.max(p.stock,0)*cIva(p),0);
+ $('kpis').innerHTML=[['Ganancia esta semana',money(sum(rng('week')).g)],['Ganancia este mes',money(sum(rng('month')).g)],['Inventario (costo)',money(inv)],['Sin stock',P.filter(p=>p.stock<=0).length],['Facturas adeudadas',money(F.filter(x=>x.st==='debt').reduce((t,x)=>t+x.amt,0))]].map(([a,b])=>`<div class="card"><small>${a}</small><b>${b}</b></div>`).join('')}
+
+/* INVENTARIO */
+function filt(){const s=$('fs').value,c=$('fc').value,u=[...new Set(P.map(p=>p.supplier).filter(Boolean))].sort(),k=[...new Set(P.map(p=>p.category).filter(Boolean))].sort();
+ $('fs').innerHTML='<option value="">Todos los proveedores</option>'+u.map(x=>`<option>${esc(x)}</option>`).join('');
+ $('fc').innerHTML='<option value="">Todas las categorías</option>'+k.map(x=>`<option>${esc(x)}</option>`).join('');
+ $('ls').innerHTML=u.map(x=>`<option value="${esc(x)}">`).join('');$('fs').value=s;$('fc').value=c}
+const H=[['name','Producto'],['type','Tipo'],['supplier','Proveedor'],['price','Precio','n'],['stock','Stock','n']];
+function srt(k){if(sort===k)dir=-dir;else{sort=k;dir=1}page=1;inv()}
+function inv(){$('th').innerHTML='<tr>'+H.map(([k,t,c])=>`<th class="${c||''}" style="cursor:pointer" onclick="srt(\'${k}\')">${t}${sort===k?(dir>0?' ▲':' ▼'):''}</th>`).join('')+'<th></th></tr>';const q=$('q').value.toLowerCase().trim(),s=$('fs').value,c=$('fc').value;
+ const L=P.filter(p=>(!q||p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q))&&(!s||p.supplier===s)&&(!c||p.category===c)).sort((a,b)=>{const k=p=>sort==='cost'?cIva(p):p[sort],x=k(a),y=k(b);return(typeof x==='string'?x.localeCompare(y):x-y)*dir});
+ const n=Math.max(1,Math.ceil(L.length/20));page=Math.min(Math.max(page,1),n);
+ $('tb').innerHTML=L.slice((page-1)*20,page*20).map(p=>`<tr><td>${esc(p.name)}<br><small>${esc(p.code)} · ${esc(p.category)}</small></td><td>${TL[p.type]||''}</td><td>${esc(p.supplier)}</td><td class="n"><b>${money(p.price)}</b></td><td class="n ${p.stock<=0?'z':''}">${p.stock}</td><td><button class="g" onclick="add('${p.id}')" ${p.stock>0?'':'disabled'}>🛒</button> <button onclick="openProd('${p.id}')">✎</button> ${p.type==='bulto'?`<button class="a" onclick="openUnp('${p.id}')">Abrir</button> `:''}<button class="d" onclick="delProd('${p.id}')">🗑</button></td></tr>`).join('')||'<tr><td colspan="6">Sin productos.</td></tr>';
+ $('pinfo').textContent=L.length+' productos';
+ $('ppg').innerHTML=`<button class="s" onclick="page--;inv()">‹</button> ${page}/${n} <button class="s" onclick="page++;inv()">›</button>`}
+function tglB(){$('lb').classList.toggle('hid',$('f_type').value!=='bulto')}
+function fcost(){return num($('f_cost').value)*(1-num($('f_dis').value)/100)*(1+ +$('f_iva').value/100)*(1+ +$('f_ib').value/100)}
+function realTxt(){$('f_real').textContent='Costo final real (con descuento, IVA e Ing. Brutos): '+money(fcost())}
+function fromM(){$('f_pri').value=priceOf(num($('f_cost').value),+$('f_iva').value,num($('f_mar').value),num($('f_dis').value),+$('f_ib').value);realTxt()}
+function fromP(){const c=fcost();if(c>0)$('f_mar').value=r2((num($('f_pri').value)/c-1)*100)}
+function openProd(id){const p=P.find(x=>x.id===id)||{type:'unit',iva:0,margin:40,stock:0,disc:0,iibb:0};
+ $('f_id').value=id||'';$('f_code').value=p.code||'';$('f_type').value=p.type;$('f_name').value=p.name||'';$('f_sup').value=p.supplier||'';$('f_cat').value=p.category||'';
+ $('f_cost').value=p.cost??'';$('f_iva').value=String(p.iva);$('f_dis').value=p.disc||0;$('f_ib').value=String(p.iibb||0);$('f_mar').value=p.margin;$('f_pri').value=p.price??'';$('f_stk').value=p.stock;$('f_bu').value=p.bultoUnits||'';tglB();realTxt();$('dp').showModal()}
+function saveProd(e){e.preventDefault();const id=$('f_id').value;
+ const o={code:$('f_code').value.trim(),name:$('f_name').value.trim(),type:$('f_type').value,supplier:$('f_sup').value.trim()||'General',category:$('f_cat').value.trim()||'General',cost:num($('f_cost').value),iva:+$('f_iva').value,disc:num($('f_dis').value),iibb:+$('f_ib').value,margin:num($('f_mar').value),price:num($('f_pri').value),stock:num($('f_stk').value),bultoUnits:num($('f_bu').value)};
+ if(!o.name)return;if(o.code&&P.some(x=>x.code===o.code&&x.id!==id)&&!confirm('Ya existe un producto con ese código. ¿Guardar igual?'))return;
+ snap();if(id)Object.assign(P.find(x=>x.id===id),o);else P.push({id:'p'+Date.now()+Math.random().toString(36).slice(2,5),...o});
+ $('dp').close();save();render();toast('Producto guardado')}
+function delProd(id){const p=P.find(x=>x.id===id);if(!confirm('¿Eliminar "'+p.name+'"?'))return;snap();P=P.filter(x=>x.id!==id);save();render();toast('Producto eliminado')}
+
+/* ABRIR BULTO */
+function unpSugg(b){return priceOf(r2(b.cost/b.bultoUnits),b.iva,b.margin,b.disc,b.iibb)}
+function openUnp(id){const b=P.find(x=>x.id===id);
+ if(!(b.bultoUnits>0))return toast('Cargá "Unidades por bulto" en este producto (✎)');
+ const L=P.filter(x=>x.type==='suelto'&&x.id!==id).sort((a,c)=>(c.parent===id)-(a.parent===id)),lk=L.length>0&&L[0].parent===id;
+ $('u_id').value=id;$('u_info').textContent=`${b.name}: ${b.stock} en stock, ${b.bultoUnits} unidades c/u`;
+ $('u_to').innerHTML=(lk?'':`<option value="new">➕ Crear ítem suelto nuevo: ${esc(b.name)} (Suelto)</option>`)+L.map((x,i)=>`<option value="${x.id}">${lk&&i===0?'Ya vinculado: ':'Sumar a: '}${esc(x.name)}</option>`).join('');
+ $('u_qty').value=1;uSel();$('du').showModal()}
+function uSel(){const b=P.find(x=>x.id===$('u_id').value),t=P.find(x=>x.id===$('u_to').value);$('u_pr').value=t?t.price:unpSugg(b)}
+function doUnp(e){e.preventDefault();const b=P.find(x=>x.id===$('u_id').value),q=num($('u_qty').value),pr=num($('u_pr').value);let t=P.find(x=>x.id===$('u_to').value);
+ if(!(q>0)||q>b.stock)return toast('Cantidad inválida (stock: '+b.stock+')');
+ if(!(pr>0))return toast('Poné el precio de venta suelto');
+ snap();const cu=r2(b.cost/b.bultoUnits);
+ if(!t){t={id:'p'+Date.now()+Math.random().toString(36).slice(2,5),code:b.code?b.code+'-S':'',name:b.name+' (Suelto)',type:'suelto',supplier:b.supplier,category:b.category,cost:cu,iva:b.iva,disc:b.disc||0,iibb:b.iibb||0,margin:0,price:pr,stock:0,bultoUnits:0,parent:b.id};P.push(t)}
+ else if($('u_upd').checked){t.cost=cu;t.iva=b.iva;t.disc=b.disc||0;t.iibb=b.iibb||0}
+ t.price=pr;t.margin=cIva(t)>0?r2((pr/cIva(t)-1)*100):0;
+ b.stock=r2(b.stock-q);t.stock=r2(t.stock+q*b.bultoUnits);
+ $('du').close();save();render();toast(`Abiertos ${q}: +${r2(q*b.bultoUnits)} en "${t.name}"`)}
+
+/* VENTAS */
+function srch(){const q=$('qs').value.toLowerCase().trim();
+ $('sr').innerHTML=!q?'<p><small>Escribí para buscar productos con stock…</small></p>':P.filter(p=>p.stock>0&&(p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q))).slice(0,30).map(p=>`<div class="li"><span>${esc(p.name)}<br><small>${money(p.price)} · stock ${p.stock}</small></span><button onclick="add('${p.id}')">+</button></div>`).join('')||'<p><small>Sin resultados con stock.</small></p>'}
+function add(id){const c=cart.find(x=>x.id===id),p=P.find(x=>x.id===id);if(c)c.q=r2(c.q+1);else cart.push({id,q:1});cartR();toast('🛒 '+p.name)}
+function setQ(i,v){cart[i].q=num(v);cartR()}
+function cartR(){cart=cart.filter(c=>P.some(p=>p.id===c.id));let t=0,g=0;
+ $('ct').innerHTML=cart.map((c,i)=>{const p=P.find(x=>x.id===c.id);t+=p.price*c.q;g+=(p.price-cIva(p))*c.q;
+  return `<div class="li"><span>${esc(p.name)}${c.q>p.stock?'<br><small class="z">Supera el stock ('+p.stock+')</small>':''}</span><span><input type="number" min="0" step="${p.type==='suelto'?'0.01':'1'}" value="${c.q}" style="width:80px" onchange="setQ(${i},this.value)"> ${money(p.price*c.q)} <button class="d" onclick="cart.splice(${i},1);cartR()">×</button></span></div>`}).join('')||'<p><small>Sin artículos.</small></p>';
+ const n=cart.length;$('t-ven').textContent='Registrar Ventas'+(n?' ('+n+')':'');$('cb').classList.toggle('hid',!n);$('cb').innerHTML=`<span>🛒 <b>${n}</b> artículo(s) · <b>${money(t)}</b></span><button class="g" onclick="tab('ven')">Ir a vender →</button>`;
+ $('cto').textContent=money(t);$('cp').textContent=money(g);$('bp').disabled=!cart.length}
+function sell(){for(const c of cart){const p=P.find(x=>x.id===c.id);if(!(c.q>0)||c.q>p.stock)return toast('Revisá la cantidad de: '+p.name+' (stock '+p.stock+')')}
+ snap();const d=new Date().toISOString();
+ cart.forEach(c=>{const p=P.find(x=>x.id===c.id);S.push({d,n:p.name,q:c.q,p:p.price,c:r2(cIva(p)),pid:p.id});p.stock=r2(p.stock-c.q)});
+ cart=[];$('qs').value='';save();render();toast('Venta registrada')}
+
+/* REPORTE */
+function repR(){const L=rng(rep),s=sum(L);
+ $('rf').innerHTML=[['today','Hoy'],['week','Esta semana'],['month','Este mes'],['all','Histórico']].map(([k,n])=>`<button class="${k===rep?'':'s'}" onclick="rep='${k}';repR()">${n}</button>`).join('');
+ $('rk').innerHTML=[['Facturado',s.r],['Costo mercadería',s.c],['Ganancia',s.g]].map(([a,b])=>`<div class="card"><small>${a}</small><b>${money(b)}</b></div>`).join('');
+ $('rt').innerHTML=L.slice().reverse().slice(0,300).map(x=>`<tr><td>${new Date(x.d).toLocaleString('es-AR')}</td><td>${esc(x.n)}</td><td class="n">${x.q}</td><td class="n">${money(x.p)}</td><td class="n">${money(x.c)}</td><td class="n">${money((x.p-x.c)*x.q)}</td></tr>`).join('')||'<tr><td colspan="6">Sin ventas en este período.</td></tr>'}
+
+/* FALTANTES */
+function falt(){const g={};P.filter(p=>p.stock<=0).forEach(p=>(g[p.supplier]=g[p.supplier]||[]).push(p));return g}
+function faltR(){const g=falt();$('fl').innerHTML=Object.keys(g).sort().map(s=>`<div class="card" style="margin-bottom:10px"><b>${esc(s)}</b> (${g[s].length})${g[s].map(p=>`<div class="li">${esc(p.name)} <small>${esc(p.code)}</small></div>`).join('')}</div>`).join('')||'<p>No hay productos sin stock.</p>'}
+function faltTxt(m){const g=falt(),t=Object.keys(g).sort().map(s=>`*Pedido a ${s}*\n`+g[s].map(p=>`- ${p.name}${p.code?' ('+p.code+')':''}`).join('\n')).join('\n\n');
+ if(!t)return toast('No hay faltantes');
+ if(m==='wa')return window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank');
+ (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Texto copiado'),()=>prompt('Copiá el texto:',t))}
+function faltCsv(){const g=falt(),r=[['Proveedor','Código','Producto']];Object.keys(g).sort().forEach(s=>g[s].forEach(p=>r.push([s,p.code,p.name])));
+ if(r.length<2)return toast('No hay faltantes');dl('faltantes.csv',csv(r),'text/csv')}
+
+/* PDF */
+const PDF_LIBS=['https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js','https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js'];
+let pdfP=null;
+const ldS=u=>new Promise((ok,ko)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=()=>ko(new Error(u));document.head.appendChild(e)});
+function pdfLib(){if(window.jspdf&&window.jspdf.jsPDF.API.autoTable)return Promise.resolve();
+ return pdfP=pdfP||ldS(PDF_LIBS[0]).then(()=>ldS(PDF_LIBS[1])).catch(e=>{pdfP=null;throw e})}
+const fdate=()=>new Date().toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit',year:'numeric'});
+/* o: {title,sub,file,head,cs,groups:[{t,rows}]} */
+function pdfDoc(o){
+ pdfLib().then(()=>{
+  const d=new window.jspdf.jsPDF({unit:'mm',format:'a4'}),Hh=d.internal.pageSize.getHeight(),W=d.internal.pageSize.getWidth();
+  d.setFont('helvetica','bold');d.setFontSize(16);d.setTextColor(10,54,81);d.text(o.title,14,16);
+  d.setFont('helvetica','normal');d.setFontSize(9);d.setTextColor(100);d.text(o.sub,14,22);
+  let y=28;
+  o.groups.forEach(g=>{
+   if(y>Hh-45){d.addPage();y=16}
+   d.setFont('helvetica','bold');d.setFontSize(12);d.setTextColor(10,54,81);d.text(g.t,14,y+4);
+   d.autoTable({startY:y+7,head:[o.head],body:g.rows,theme:'striped',styles:{fontSize:9,cellPadding:1.8,textColor:30},
+    headStyles:{fillColor:[10,54,81],textColor:255},columnStyles:o.cs||{},margin:{left:14,right:14,bottom:16}});
+   y=d.lastAutoTable.finalY+9});
+  const n=d.getNumberOfPages();
+  for(let i=1;i<=n;i++){d.setPage(i);d.setFontSize(8);d.setTextColor(130);d.text('FORRAJERÍA IVÁN',14,Hh-8);d.text('Página '+i+' de '+n,W-14,Hh-8,{align:'right'})}
+  d.save(o.file);toast('PDF generado');
+ }).catch(()=>{toast('No se pudo cargar el generador de PDF. Se abre la impresión: elegí "Guardar como PDF".');printDoc(o)})}
+/* Respaldo sin conexión: imprimir -> Guardar como PDF */
+function printDoc(o){
+ const h=`<html><head><meta charset="utf-8"><title>${esc(o.title)}</title><style>body{font:12px Arial,sans-serif;margin:18px;color:#1e293b}h1{font-size:20px;margin:0;color:#0a3651}p{color:#64748b;margin:2px 0 14px}h2{font-size:14px;color:#0a3651;margin:16px 0 4px;break-after:avoid}table{width:100%;border-collapse:collapse}th{background:#0a3651;color:#fff;text-align:left;padding:4px 6px}td{padding:4px 6px;border-bottom:1px solid #e2e8f0}tr{break-inside:avoid}</style></head><body><h1>${esc(o.title)}</h1><p>${esc(o.sub)}</p>`+
+ o.groups.map(g=>`<h2>${esc(g.t)}</h2><table><thead><tr>${o.head.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${g.rows.map(r=>`<tr>${r.map((c,i)=>`<td style="text-align:${(o.cs&&o.cs[i]&&o.cs[i].halign)||'left'}">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`).join('')+'</body></html>';
+ const f=document.createElement('iframe');f.style.cssText='position:fixed;width:0;height:0;border:0';document.body.appendChild(f);
+ f.onload=()=>{f.contentWindow.focus();f.contentWindow.print();setTimeout(()=>f.remove(),60000)};f.srcdoc=h}
+
+/* PDF: stock 0 separado por proveedor */
+function faltPdf(){const g=falt(),sp=Object.keys(g).sort((a,b)=>a.localeCompare(b));
+ if(!sp.length)return toast('No hay productos sin stock');
+ const tot=sp.reduce((t,s)=>t+g[s].length,0);
+ pdfDoc({title:'Productos sin stock por proveedor',sub:fdate()+'  ·  '+tot+' productos  ·  '+sp.length+' proveedores',file:'stock0_por_proveedor_'+new Date().toISOString().slice(0,10)+'.pdf',
+  head:['Código','Producto','Rubro','Cant. a pedir'],cs:{3:{halign:'right',cellWidth:30}},
+  groups:sp.map(s=>({t:(s||'Sin proveedor')+'  ('+g[s].length+')',rows:g[s].slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>[p.code||'',p.name,p.category||'Sin rubro',''])}))})}
+
+/* PDF: lista de precios por rubro */
+function priceListPdf(){const z=$('pl_zero').checked,m={};
+ P.filter(p=>p.price>0&&(z||p.stock>0)).forEach(p=>(m[p.category||'Sin rubro']=m[p.category||'Sin rubro']||[]).push(p));
+ const ks=Object.keys(m).sort((a,b)=>a.localeCompare(b));
+ if(!ks.length)return toast('No hay productos con precio para listar');
+ const tot=ks.reduce((t,k)=>t+m[k].length,0);
+ pdfDoc({title:'FORRAJERÍA IVÁN - Lista de precios',sub:'Actualizada al '+fdate()+'  ·  '+tot+' productos',file:'lista_de_precios_'+new Date().toISOString().slice(0,10)+'.pdf',
+  head:['Código','Producto','Presentación','Precio'],cs:{2:{cellWidth:30},3:{halign:'right',cellWidth:34,fontStyle:'bold'}},
+  groups:ks.map(k=>({t:k.toUpperCase(),rows:m[k].sort((a,b)=>a.name.localeCompare(b.name)).map(p=>[p.code||'',p.name+(p.stock<=0?' (sin stock)':''),TL[p.type]||'',money(p.price)])}))})}
+
+/* ARCHIVOS */
+const csv=rows=>'\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
+function dl(n,t,m){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:m}));a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function template(){dl('Plantilla_Forrajeria.csv',csv([['Código','Nombre del Producto','Categoría','Proveedor','Costo','Porcentaje IVA','Porcentaje Margen','Precio Venta','Stock Actual','Es Bulto','Unidad de Medida','Cantidad Contenida Bulto','Descuento %','Ingresos Brutos %'],
+ ['779001','Balanceado Perro Adulto 20kg','Alimentos','NutriPet S.A.','12000,50',0,40,'',15,'Si','Bolsa',20,0,3.5],['779001-S','Balanceado Perro Adulto (Kg)','Alimentos','NutriPet S.A.',600,0,50,'',45,'No','Kg','',0,0]]),'text/csv')}
+function exportBackup(){dl('respaldo_forrajeria_'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify({v:2,P,S,F}),'application/json')}
+function importBackup(e){const f=e.target.files[0];e.target.value='';if(!f)return;const r=new FileReader();
+ r.onload=ev=>{try{const d=JSON.parse(ev.target.result);if(!Array.isArray(d.P))throw 0;if(!confirm('Esto reemplaza todos los datos actuales. ¿Continuar?'))return;
+  snap();P=d.P.map(x=>({...x,code:String(x.code||'')}));S=Array.isArray(d.S)?d.S:[];F=Array.isArray(d.F)?d.F:[];cart=[];save();render();toast('Respaldo restaurado')}catch(err){toast('Archivo de respaldo inválido')}};r.readAsText(f)}
+function parseCSV(t){t=t.replace(/^\ufeff/,'');const h0=t.split('\n')[0],d=(h0.match(/;/g)||[]).length>=(h0.match(/,/g)||[]).length?';':',',rows=[];let r=[],f='',q=false;
+ for(let i=0;i<t.length;i++){const c=t[i];
+  if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c==='"')q=true;else if(c===d){r.push(f);f=''}
+  else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;r.push(f);f='';if(r.some(x=>x.trim()))rows.push(r);r=[]}else f+=c}
+ r.push(f);if(r.some(x=>x.trim()))rows.push(r);const h=rows.shift()||[];return rows.map(x=>Object.fromEntries(h.map((k,i)=>[k,x[i]??''])))}
+const nk=k=>String(k).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+const AL={name:['nombredelproducto','producto','nombre','descripcion'],code:['codigo','sku','codigodebarras'],cost:['costo'],mar:['porcentajemargen','margen','recargo'],iva:['porcentajeiva','iva'],pri:['precioventa','precio'],stk:['stockactual','stock'],sup:['proveedor'],cat:['categoria'],bul:['esbulto'],uni:['unidaddemedida'],bu:['cantidadcontenidabulto'],dis:['descuento','bonificacion','descuentocompra'],ib:['ingresosbrutos','iibb','ingbrutos']};
+function importFile(e){const f=e.target.files[0];e.target.value='';if(!f)return;const x=/\.xlsx?$/i.test(f.name),r=new FileReader();
+ r.onload=ev=>{try{let rows;
+  if(x){if(!window.XLSX)return toast('Para leer .xlsx hace falta conexión. Guardalo como CSV.');const wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'});rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''})}
+  else rows=parseCSV(ev.target.result);applyRows(rows)}catch(err){toast('Error al leer el archivo')}};
+ x?r.readAsArrayBuffer(f):r.readAsText(f)}
+function applyRows(rows){let a=0,u=0;snap();
+ rows.forEach(r=>{const m={};Object.keys(r).forEach(k=>m[nk(k)]=r[k]);
+  const g=k=>{for(const x of AL[k])if(m[x]!==undefined&&String(m[x]).trim()!=='')return m[x]};
+  const name=String(g('name')??'').trim();if(!name)return;
+  const code=String(g('code')??'').trim(),sup=String(g('sup')??'').trim();
+  let p=(code&&P.find(x=>x.code===code))||P.find(x=>x.name.toLowerCase()===name.toLowerCase()&&(!sup||x.supplier===sup));
+  const isNew=!p;if(isNew)p={id:'p'+Date.now()+Math.random().toString(36).slice(2,6),code,name,type:'unit',supplier:sup||'General',category:'General',cost:0,iva:0,margin:40,price:0,stock:0,bultoUnits:0};
+  p.name=name;if(sup)p.supplier=sup;if(code)p.code=code;if(g('cat')!==undefined)p.category=String(g('cat'));
+  const ch=g('cost')!==undefined||g('iva')!==undefined||g('mar')!==undefined||g('dis')!==undefined||g('ib')!==undefined;
+  if(g('cost')!==undefined)p.cost=num(g('cost'));if(g('iva')!==undefined)p.iva=num(g('iva'));if(g('mar')!==undefined)p.margin=num(g('mar'));if(g('dis')!==undefined)p.disc=num(g('dis'));if(g('ib')!==undefined)p.iibb=num(g('ib'));
+  if(g('stk')!==undefined)p.stock=num(g('stk'));if(g('bu')!==undefined)p.bultoUnits=num(g('bu'));
+  const bl=String(g('bul')??'').toLowerCase(),un=String(g('uni')??'').toLowerCase();
+  if(['si','sí','true','1'].includes(bl))p.type='bulto';else if(/kg|gr/.test(un))p.type='suelto';
+  const pr=num(g('pri'));if(pr>0)p.price=pr;else if((ch||isNew)&&p.cost>0)p.price=priceOf(p.cost,p.iva,p.margin,p.disc,p.iibb);
+  if(isNew){P.push(p);a++}else u++});
+ if(!a&&!u){hist.pop();$('undo').disabled=!hist.length;return toast('No se encontraron productos. Revisá los encabezados.')}
+ save();render();toast(`Importados: ${a} nuevos, ${u} actualizados`)}
+
+/* FACTURAS */
+const td=()=>{const n=new Date();return new Date(n.getTime()-n.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const fd=s=>s?s.split('-').reverse().join('/'):'';
+const MET={efectivo:'Efectivo',transferencia:'Transferencia'};
+function tglF(){const d=$('g_st').value==='debt';$('lm').classList.toggle('hid',d);$('lv').classList.toggle('hid',!d)}
+function saveFac(e){e.preventDefault();const st=$('g_st').value,amt=num($('g_amt').value);if(!(amt>0))return toast('Ingresá un monto válido');
+ snap();F.push({id:'f'+Date.now()+Math.random().toString(36).slice(2,5),d:$('g_d').value||td(),sup:$('g_sup').value.trim()||'Sin proveedor',nro:$('g_nro').value.trim(),amt,st,met:st==='paid'?$('g_met').value:'',due:st==='debt'?$('g_due').value:'',pd:st==='paid'?($('g_d').value||td()):'',note:$('g_note').value.trim()});
+ ['g_nro','g_amt','g_due','g_note'].forEach(i=>$(i).value='');save();render();toast(st==='debt'?'Factura adeudada registrada':'Compra registrada')}
+function payFac(id){$('y_id').value=id;$('y_d').value=td();$('dy').showModal()}
+function doPay(e){e.preventDefault();const x=F.find(f=>f.id===$('y_id').value);snap();x.st='paid';x.met=$('y_met').value;x.pd=$('y_d').value||td();x.due='';$('dy').close();save();render();toast('Factura marcada como pagada')}
+function delFac(id){if(!confirm('¿Eliminar este registro?'))return;snap();F=F.filter(x=>x.id!==id);save();render();toast('Registro eliminado')}
+function facR(){const deb=F.filter(x=>x.st==='debt'),t=td(),m=t.slice(0,7),paidM=k=>F.filter(x=>x.st==='paid'&&x.met===k&&(x.pd||x.d).slice(0,7)===m).reduce((s,x)=>s+x.amt,0);
+ $('fk').innerHTML=[['Adeudado',deb.reduce((s,x)=>s+x.amt,0)],['Vencido',deb.filter(x=>x.due&&x.due<t).reduce((s,x)=>s+x.amt,0)],['Pagado en efectivo (mes)',paidM('efectivo')],['Pagado por transferencia (mes)',paidM('transferencia')]].map(([a,b])=>`<div class="card"><small>${a}</small><b>${money(b)}</b></div>`).join('');
+ $('ff').innerHTML=[['debt','Adeudadas'],['paid','Pagadas'],['all','Todas']].map(([k,n])=>`<button class="${k===fv?'':'s'}" onclick="fv='${k}';facR()">${n}</button>`).join('');
+ const L=F.filter(x=>fv==='all'||x.st===fv).sort((a,b)=>fv==='debt'?(a.due||'9999').localeCompare(b.due||'9999'):b.d.localeCompare(a.d));
+ $('ft').innerHTML=L.map(x=>`<tr><td>${fd(x.d)}</td><td>${esc(x.sup)}${x.note?'<br><small>'+esc(x.note)+'</small>':''}</td><td>${esc(x.nro)}</td><td class="n"><b>${money(x.amt)}</b></td><td>${x.st==='debt'?`<span class="${x.due&&x.due<t?'z':''}">Adeudada${x.due?' · vence '+fd(x.due):''}</span>`:`Pagada · ${MET[x.met]||''} · ${fd(x.pd)}`}</td><td>${x.st==='debt'?`<button class="g" onclick="payFac('${x.id}')">Pagar</button> `:''}<button class="d" onclick="delFac('${x.id}')">🗑</button></td></tr>`).join('')||'<tr><td colspan="6">Sin registros.</td></tr>'}
+
+function render(){kpi();filt();inv();cartR();repR();faltR();facR();srch()}
+$('tabs').innerHTML=T.map(([k,n])=>`<button id="t-${k}" onclick="tab('${k}')">${n}</button>`).join('');
+
+/* NUBE (Firebase) */
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(),db=firebase.firestore();db.enablePersistence({synchronizeTabs:true}).catch(()=>{});
+let ready=false,got=0,lastP={},lastM={},O=[],cfg={},started=false;
+const mk=a=>{const m={};a.forEach(x=>{const k=(x.d||'').slice(0,7)||'s-f';(m[k]=m[k]||[]).push(x)});return m};
+function cloudSave(){if(!ready)return;const ops=[];
+ P.forEach(p=>{const j=JSON.stringify(p);if(lastP[p.id]!==j){ops.push(b=>b.set(db.collection('products').doc(p.id),JSON.parse(j)));lastP[p.id]=j}});
+ Object.keys(lastP).forEach(id=>{if(!P.some(p=>p.id===id)){ops.push(b=>b.delete(db.collection('products').doc(id)));delete lastP[id]}});
+ const m={};[['sales',S],['fac',F]].forEach(([c,A])=>{const g=mk(A);Object.keys(g).forEach(k=>m[c+'/'+k]=JSON.stringify(g[k]))});
+ Object.keys(Object.assign({},lastM,m)).forEach(key=>{if(lastM[key]===m[key])return;const[c,k]=key.split('/'),r=db.collection(c).doc(k);ops.push(m[key]===undefined?(b=>b.delete(r)):(b=>b.set(r,{rows:m[key]})))});
+ lastM=m;
+ for(let i=0;i<ops.length;i+=400){const b=db.batch();ops.slice(i,i+400).forEach(f=>f(b));b.commit().catch(e=>toast('Error al sincronizar: '+e.message))}}
+function adminLogin(e){e.preventDefault();$('lgm').textContent='';auth.signInWithEmailAndPassword($('le').value.trim(),$('lp').value).catch(()=>$('lgm').textContent='Email o contraseña incorrectos');return false}
+auth.onAuthStateChanged(async u=>{if(!u){$('lg').style.display='flex';return}
+ const r=await db.collection('users').doc(u.uid).get().catch(()=>null);
+ if(!r||!r.exists||r.data().role!=='admin'){$('lgm').textContent='Esta cuenta no es de administrador';auth.signOut();return}
+ $('lg').style.display='none';if(!started){started=true;listen()}});
+function listen(){const one=()=>{if(++got===3){ready=true}};let f1=1,f2=1,f3=1;
+ db.collection('products').onSnapshot(s=>{if(!s.metadata.hasPendingWrites){P=s.docs.map(d=>d.data());lastP={};P.forEach(p=>lastP[p.id]=JSON.stringify(p));render()}if(f1){f1=0;one()}});
+ ['sales','fac'].forEach((c,i)=>db.collection(c).onSnapshot(s=>{if(!s.metadata.hasPendingWrites){Object.keys(lastM).filter(k=>k.startsWith(c+'/')).forEach(k=>delete lastM[k]);const A=[];s.docs.forEach(d=>{lastM[c+'/'+d.id]=d.data().rows;A.push(...JSON.parse(d.data().rows))});if(c==='sales')S=A;else F=A;render()}const q=i?'f3':'f2';if(q==='f2'&&f2){f2=0;one()}if(q==='f3'&&f3){f3=0;one()}}));
+ db.collection('openings').orderBy('ts','desc').limit(100).onSnapshot(s=>{O=s.docs.map(d=>({id:d.id,...d.data()}));apeR()});
+ db.doc('meta/config').onSnapshot(d=>{cfg=d.data()||{};if(!cfg.ntfy){cfg.ntfy='forrajeria-'+Math.random().toString(36).slice(2,12)+Math.random().toString(36).slice(2,6);db.doc('meta/config').set(cfg)}apeR()})}
+function apeR(){$('apeInfo').innerHTML='Para recibir avisos en el celular: instalá la app <b>ntfy</b> (Play Store), tocá + y suscribite al tema <b>'+esc(cfg.ntfy||'...')+'</b>';
+ $('ape').innerHTML=O.map(o=>`<tr><td>${o.ts&&o.ts.toDate?o.ts.toDate().toLocaleString('es-AR'):'...'}</td><td>${esc(o.emp)}</td><td>${esc(o.name)}</td><td>${o.q}</td><td>${o.units}</td><td>${o.undone?'Anulada':`<button onclick="anular('${o.id}')">Anular</button>`}</td></tr>`).join('')||'<tr><td colspan=6>Sin aperturas todavía</td></tr>'}
+function anular(id){const o=O.find(x=>x.id===id),b=P.find(x=>x.id===o.pid),t=P.find(x=>x.id===o.sid);
+ if(!b||!t||!confirm('¿Anular esta apertura? Se devuelve el stock.'))return;snap();b.stock=r2(b.stock+o.q);t.stock=r2(t.stock-o.units);save();render();db.collection('openings').doc(id).update({undone:true})}
+async function newEmp(){const n=(prompt('Usuario del empleado (sin espacios, ej: juan)')||'').trim().toLowerCase(),pin=(prompt('PIN de 6 números')||'').trim();
+ if(!/^[a-z0-9]+$/.test(n)||!/^\d{6}$/.test(pin))return toast('Usuario o PIN inválido');
+ try{const a=firebase.initializeApp(firebase.app().options,'sec'+Date.now()),c=await a.auth().createUserWithEmailAndPassword(n+'@forraje.app',pin);
+  await db.collection('users').doc(c.user.uid).set({role:'employee',name:n[0].toUpperCase()+n.slice(1),active:true});await a.auth().signOut();await a.delete();toast('Empleado creado: '+n)}catch(e){toast('Error: '+e.message)}}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+render();$('g_d').value=td();tglF();tab('inv');
+</script></body></html>
