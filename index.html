@@ -114,7 +114,8 @@ function tab(k){T.forEach(([x])=>{$('s-'+x).classList.toggle('hid',x!==k);$('t-'
 /* KPIs */
 function since(k){const n=new Date(),d=new Date(n.getFullYear(),n.getMonth(),n.getDate());
  if(k==='week')d.setDate(d.getDate()-((d.getDay()+6)%7));if(k==='month')d.setDate(1);if(k==='all')return new Date(0);return d}
-const rng=k=>S.filter(s=>new Date(s.d)>=since(k));
+let rf1='',rf2='';
+const rng=k=>k==='custom'?S.filter(s=>{const t=new Date(s.d);return t>=new Date((rf1||'1970-01-01')+'T00:00:00')&&t<=new Date((rf2||'2999-12-31')+'T23:59:59')}):S.filter(s=>new Date(s.d)>=since(k));
 const sum=a=>{const r=a.reduce((t,s)=>t+s.p*s.q,0),c=a.reduce((t,s)=>t+s.c*s.q,0);return{r,c,g:r-c}};
 function kpi(){const inv=P.reduce((t,p)=>t+Math.max(p.stock,0)*cIva(p),0);
  $('kpis').innerHTML=[['Ganancia esta semana',money(sum(rng('week')).g)],['Ganancia este mes',money(sum(rng('month')).g)],['Inventario (costo)',money(inv)],['Sin stock',P.filter(p=>p.stock<=0).length],['Facturas adeudadas',money(F.filter(x=>x.st==='debt').reduce((t,x)=>t+x.amt,0))]].map(([a,b])=>`<div class="card"><small>${a}</small><b>${b}</b></div>`).join('')}
@@ -182,10 +183,28 @@ function sell(){for(const c of cart){const p=P.find(x=>x.id===c.id);if(!(c.q>0)|
  cart=[];$('qs').value='';save();render();toast('Venta registrada')}
 
 /* REPORTE */
-function repR(){const L=rng(rep),s=sum(L);
- $('rf').innerHTML=[['today','Hoy'],['week','Esta semana'],['month','Este mes'],['all','Histórico']].map(([k,n])=>`<button class="${k===rep?'':'s'}" onclick="rep='${k}';repR()">${n}</button>`).join('');
+function repR(){if(!rf1){rf2=td();rf1=rf2.slice(0,8)+'01'}const L=rng(rep),s=sum(L);
+ $('rf').innerHTML=[['today','Hoy'],['week','Esta semana'],['month','Este mes'],['all','Histórico'],['custom','Entre fechas']].map(([k,n])=>`<button class="${k===rep?'':'s'}" onclick="rep='${k}';repR()">${n}</button>`).join('');
+ $('rf').innerHTML+=(rep==='custom'?`<input type="date" value="${rf1}" onchange="rf1=this.value;repR()"><input type="date" value="${rf2}" onchange="rf2=this.value;repR()">`:'')+`<button class="a" onclick="repPdf(rng(rep),repLbl())">📄 Reporte PDF</button><button class="s" onclick="cerrarMes()">🗑 Cerrar mes / limpiar historial</button>`;
  $('rk').innerHTML=[['Facturado',s.r],['Costo mercadería',s.c],['Ganancia',s.g]].map(([a,b])=>`<div class="card"><small>${a}</small><b>${money(b)}</b></div>`).join('');
  $('rt').innerHTML=L.slice().reverse().slice(0,300).map(x=>`<tr><td>${new Date(x.d).toLocaleString('es-AR')}</td><td>${esc(x.n)}</td><td class="n">${x.q}</td><td class="n">${money(x.p)}</td><td class="n">${money(x.c)}</td><td class="n">${money((x.p-x.c)*x.q)}</td></tr>`).join('')||'<tr><td colspan="6">Sin ventas en este período.</td></tr>'}
+
+/* REPORTE: PDF y cierre de mes */
+const fmtD=v=>v?v.split('-').reverse().join('/'):'-';
+const repLbl=()=>({today:'Hoy',week:'Esta semana',month:'Este mes',all:'Histórico',custom:'Del '+fmtD(rf1)+' al '+fmtD(rf2)})[rep];
+const fmtH=d=>new Date(d).toLocaleString('es-AR',{hour12:false});
+function repPdf(L,label){if(!L.length)return toast('No hay ventas en este período');
+ const t=sum(L),m={};L.forEach(x=>{const o=m[x.n]=m[x.n]||{q:0,r:0,g:0};o.q+=x.q;o.r+=x.p*x.q;o.g+=(x.p-x.c)*x.q});
+ const k=Object.keys(m).sort((a,b)=>m[b].g-m[a].g),R={halign:'right'};
+ pdfDoc({title:'Reporte de ganancias',sub:label+'  ·  Facturado '+money(t.r)+'  ·  Costo '+money(t.c)+'  ·  Ganancia '+money(t.g),file:'reporte_ganancias_'+td()+'.pdf',
+  head:['Fecha','Producto','Cant.','Precio','Costo u.','Ganancia'],cs:{2:R,3:R,4:R,5:R},
+  groups:[{t:'Resumen por producto',head:['Producto','Cant. vendida','Facturado','Ganancia'],cs:{1:R,2:R,3:R},rows:k.map(n=>[n,m[n].q,money(m[n].r),money(m[n].g)])},
+   {t:'Detalle de ventas',rows:L.slice().sort((a,b)=>new Date(a.d)-new Date(b.d)).map(x=>[fmtH(x.d),x.n,x.q,money(x.p),money(x.c),money((x.p-x.c)*x.q)])}]})}
+function cerrarMes(){if(!S.length)return toast('No hay ventas para limpiar');
+ if(!confirm('CERRAR MES\n\nSe va a descargar un PDF y un respaldo con todas las ventas ('+S.length+' registros) y después se borra el historial de ventas.\nEl stock y los productos NO se modifican.\n\n¿Continuar?'))return;
+ if((prompt('Para confirmar, escribí LIMPIAR')||'').trim().toUpperCase()!=='LIMPIAR')return toast('Cancelado');
+ const L=S.slice();exportBackup();repPdf(L,'Cierre de ventas al '+fdate());
+ snap();S=[];save();render();toast('Historial limpiado. Se puede recuperar con Deshacer o con el respaldo descargado.')}
 
 /* FALTANTES */
 function falt(){const g={};P.filter(p=>p.stock<=0).forEach(p=>(g[p.supplier]=g[p.supplier]||[]).push(p));return g}
@@ -214,8 +233,8 @@ function pdfDoc(o){
   o.groups.forEach(g=>{
    if(y>Hh-45){d.addPage();y=16}
    d.setFont('helvetica','bold');d.setFontSize(12);d.setTextColor(10,54,81);d.text(g.t,14,y+4);
-   d.autoTable({startY:y+7,head:[o.head],body:g.rows,theme:'striped',styles:{fontSize:9,cellPadding:1.8,textColor:30},
-    headStyles:{fillColor:[10,54,81],textColor:255},columnStyles:o.cs||{},margin:{left:14,right:14,bottom:16}});
+   d.autoTable({startY:y+7,head:[g.head||o.head],body:g.rows,theme:'striped',styles:{fontSize:9,cellPadding:1.8,textColor:30},
+    headStyles:{fillColor:[10,54,81],textColor:255},columnStyles:g.cs||o.cs||{},margin:{left:14,right:14,bottom:16}});
    y=d.lastAutoTable.finalY+9});
   const n=d.getNumberOfPages();
   for(let i=1;i<=n;i++){d.setPage(i);d.setFontSize(8);d.setTextColor(130);d.text('FORRAJERÍA IVÁN',14,Hh-8);d.text('Página '+i+' de '+n,W-14,Hh-8,{align:'right'})}
@@ -224,7 +243,7 @@ function pdfDoc(o){
 /* Respaldo sin conexión: imprimir -> Guardar como PDF */
 function printDoc(o){
  const h=`<html><head><meta charset="utf-8"><title>${esc(o.title)}</title><style>body{font:12px Arial,sans-serif;margin:18px;color:#1e293b}h1{font-size:20px;margin:0;color:#0a3651}p{color:#64748b;margin:2px 0 14px}h2{font-size:14px;color:#0a3651;margin:16px 0 4px;break-after:avoid}table{width:100%;border-collapse:collapse}th{background:#0a3651;color:#fff;text-align:left;padding:4px 6px}td{padding:4px 6px;border-bottom:1px solid #e2e8f0}tr{break-inside:avoid}</style></head><body><h1>${esc(o.title)}</h1><p>${esc(o.sub)}</p>`+
- o.groups.map(g=>`<h2>${esc(g.t)}</h2><table><thead><tr>${o.head.map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${g.rows.map(r=>`<tr>${r.map((c,i)=>`<td style="text-align:${(o.cs&&o.cs[i]&&o.cs[i].halign)||'left'}">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`).join('')+'</body></html>';
+ o.groups.map(g=>`<h2>${esc(g.t)}</h2><table><thead><tr>${(g.head||o.head).map(x=>`<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>${g.rows.map(r=>`<tr>${r.map((c,i)=>`<td style="text-align:${((g.cs||o.cs||{})[i]||{}).halign||'left'}">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`).join('')+'</body></html>';
  const f=document.createElement('iframe');f.style.cssText='position:fixed;width:0;height:0;border:0';document.body.appendChild(f);
  f.onload=()=>{f.contentWindow.focus();f.contentWindow.print();setTimeout(()=>f.remove(),60000)};f.srcdoc=h}
 
