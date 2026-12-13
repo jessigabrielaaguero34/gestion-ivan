@@ -60,7 +60,7 @@ dialog form{padding:16px;display:grid;gap:10px}dialog label{display:grid;gap:3px
 <footer style="margin-top:24px"><div class="kpis" id="kpis"></div><div class="bar"><button id="undo" class="a" onclick="undo()" disabled>↩ Deshacer</button><button class="s" onclick="exportBackup()">⬇ Respaldo</button><label class="btn s">⬆ Restaurar<input type="file" accept=".json" hidden onchange="importBackup(event)"></label></div></footer>
 </main>
 
-<section id="s-ape" class="hid"><div class="card"><b>Aperturas de bolsas</b><p id="apeInfo" style="font-size:13px"></p><div class="bar"><button class="a" onclick="newEmp()">+ Nuevo empleado</button></div><table><thead><tr><th>Fecha</th><th>Empleado</th><th>Producto</th><th>Bolsas</th><th>Suelto</th><th></th></tr></thead><tbody id="ape"></tbody></table></div></section>
+<section id="s-ape" class="hid"><div class="card"><b>Aperturas de bolsas</b><p id="apeInfo" style="font-size:13px"></p><div class="bar"><button class="a" onclick="newEmp()">+ Nuevo empleado</button><button class="s" onclick="limpiarAperturas()">🗑 Limpiar historial de aperturas</button></div><table><thead><tr><th>Fecha</th><th>Empleado</th><th>Producto</th><th>Bolsas</th><th>Suelto</th><th></th></tr></thead><tbody id="ape"></tbody></table></div></section>
 <dialog id="dp"><form onsubmit="saveProd(event)"><b>Producto</b><input type="hidden" id="f_id">
 <div class="row"><label>Código<input id="f_code"></label><label>Tipo<select id="f_type" onchange="tglB()"><option value="unit">Unidad</option><option value="bulto">Bulto cerrado</option><option value="suelto">Suelto / Kg</option></select></label></div>
 <label>Nombre *<input id="f_name" required></label>
@@ -188,6 +188,15 @@ function repR(){if(!rf1){rf2=td();rf1=rf2.slice(0,8)+'01'}const L=rng(rep),s=sum
  $('rf').innerHTML+=(rep==='custom'?`<input type="date" value="${rf1}" onchange="rf1=this.value;repR()"><input type="date" value="${rf2}" onchange="rf2=this.value;repR()">`:'')+`<button class="a" onclick="repPdf(rng(rep),repLbl())">📄 Reporte PDF</button><button class="s" onclick="cerrarMes()">🗑 Cerrar mes / limpiar historial</button>`;
  $('rk').innerHTML=[['Facturado',s.r],['Costo mercadería',s.c],['Ganancia',s.g]].map(([a,b])=>`<div class="card"><small>${a}</small><b>${money(b)}</b></div>`).join('');
  $('rt').innerHTML=L.slice().reverse().slice(0,300).map(x=>`<tr><td>${new Date(x.d).toLocaleString('es-AR')}</td><td>${esc(x.n)}</td><td class="n">${x.q}</td><td class="n">${money(x.p)}</td><td class="n">${money(x.c)}</td><td class="n">${money((x.p-x.c)*x.q)}</td></tr>`).join('')||'<tr><td colspan="6">Sin ventas en este período.</td></tr>'}
+
+async function limpiarAperturas(){try{
+ const s=await db.collection('openings').get();if(s.empty)return toast('No hay aperturas para limpiar');
+ if(!confirm('Se van a borrar '+s.size+' registros de aperturas. Antes se descarga un PDF con el detalle.\nEl stock NO se modifica.\n\n¿Continuar?'))return;
+ if((prompt('Para confirmar, escribí LIMPIAR')||'').trim().toUpperCase()!=='LIMPIAR')return toast('Cancelado');
+ const R={halign:'right'},rows=s.docs.map(d=>d.data()).sort((a,b)=>(a.ts&&a.ts.toMillis?a.ts.toMillis():0)-(b.ts&&b.ts.toMillis?b.ts.toMillis():0)).map(o=>[o.ts&&o.ts.toDate?fmtH(o.ts.toDate()):'-',o.emp,o.name,o.q,o.units,o.undone?'Anulada':'']);
+ pdfDoc({title:'Aperturas de bolsas',sub:'Cierre al '+fdate()+'  ·  '+rows.length+' registros',file:'aperturas_'+td()+'.pdf',head:['Fecha','Empleado','Producto','Bolsas','Sueltos','Estado'],cs:{3:R,4:R},groups:[{t:'Detalle',rows}]});
+ for(let i=0;i<s.docs.length;i+=400){const b=db.batch();s.docs.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit()}
+ toast('Historial de aperturas limpiado')}catch(e){toast('Error: '+e.message)}}
 
 /* REPORTE: PDF y cierre de mes */
 const fmtD=v=>v?v.split('-').reverse().join('/'):'-';
